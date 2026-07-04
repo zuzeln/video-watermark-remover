@@ -129,8 +129,7 @@
   .result-ok { color: #00ff88; font-weight: 600; }
   .result-err { color: #ff4757; font-weight: 600; }
 
-  .server-config { margin-top: 8px; font-size: 11px; color: #555; text-align: center; }
-  .server-config input { background: #1a1a2e; border: 1px solid #333; color: #aaa; padding: 4px 8px; border-radius: 4px; width: 240px; text-align: center; font-size: 11px; }
+
 
   input[type="file"] { display: none; }
   video { display: none; }
@@ -203,9 +202,7 @@
 
 <div class="result-section" id="resultSection"></div>
 
-<div class="server-config">
-  后端地址: <input type="text" id="apiBase" value="http://localhost:8088" placeholder="http://your-server:8088">
-</div>
+
 
 <script>
 // ── 密码验证 ──
@@ -249,9 +246,8 @@
   const fileInfo = $("fileInfo"), statusBar = $("statusBar"), statusText = $("statusText");
   const progressFill = $("progressFill"), progressPct = $("progressPct");
   const resultSection = $("resultSection");
-  const apiBase = $("apiBase");
-
-  function API(path) { return apiBase.value.replace(/\/+$/, "") + path; }
+  const API_BASE = "http://localhost:8088";
+  function API(path) { return API_BASE + path; }
 
   let videoFile = null, videoEl = null;
   let videoWidth = 0, videoHeight = 0, videoDuration = 0, canvasScale = 1;
