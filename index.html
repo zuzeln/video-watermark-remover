@@ -1,0 +1,450 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>视频去水印工具 — AI 修复</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    background: #1a1a2e;
+    color: #eaeaea;
+    min-height: 100vh;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    padding: 20px;
+  }
+  /* ── 密码门 ── */
+  .gate {
+    position: fixed; inset: 0; background: #0d0d1a;
+    display: flex; flex-direction: column; align-items: center; justify-content: center;
+    z-index: 9999;
+  }
+  .gate h2 { font-size: 22px; color: #00d2ff; margin-bottom: 8px; }
+  .gate p { font-size: 13px; color: #666; margin-bottom: 20px; }
+  .gate input {
+    width: 220px; padding: 10px 14px; border: 1px solid #333; border-radius: 8px;
+    background: #1a1a2e; color: #fff; font-size: 15px; text-align: center; outline: none;
+  }
+  .gate input:focus { border-color: #00d2ff; }
+  .gate .err { color: #ff4757; font-size: 12px; margin-top: 8px; display: none; }
+  .gate button {
+    margin-top: 14px; padding: 10px 32px; border: none; border-radius: 8px;
+    background: #00d2ff; color: #000; font-size: 14px; font-weight: 600; cursor: pointer;
+  }
+
+  .header { text-align: center; margin-bottom: 20px; }
+  .header h1 { font-size: 26px; font-weight: 700; color: #00d2ff; margin-bottom: 4px; }
+  .header p { font-size: 13px; color: #777; }
+
+  .drop-zone {
+    border: 2px dashed #444; border-radius: 12px; padding: 48px 20px;
+    text-align: center; transition: all 0.2s; cursor: pointer; background: #16213e; max-width: 600px; width: 100%;
+  }
+  .drop-zone:hover, .drop-zone.drag-over { border-color: #00d2ff; background: #1a2744; }
+  .drop-zone .icon { font-size: 48px; margin-bottom: 12px; }
+  .drop-zone .text { font-size: 16px; color: #aaa; }
+  .drop-zone .hint { font-size: 13px; color: #666; margin-top: 6px; }
+
+  .main-area { width: 100%; max-width: 1100px; display: none; }
+  .main-area.visible { display: flex; gap: 20px; }
+
+  .left-panel { flex: 1; min-width: 0; }
+  .right-panel { width: 200px; flex-shrink: 0; }
+
+  .canvas-section {
+    background: #16213e; border-radius: 10px; padding: 12px;
+    position: relative;
+  }
+  .canvas-stack { position: relative; display: inline-block; line-height: 0; border-radius: 8px; overflow: hidden; max-width: 100%; }
+  #videoCanvas { display: block; max-width: 100%; height: auto; }
+  #overlayCanvas { position: absolute; top: 0; left: 0; cursor: crosshair; }
+
+  .file-info { font-size: 12px; color: #777; margin-top: 6px; }
+
+  .timeline-row {
+    display: flex; align-items: center; gap: 10px; margin-top: 10px; padding: 0 4px;
+  }
+  .time-label { font-size: 12px; color: #999; min-width: 40px; text-align: center; }
+  #timelineSlider {
+    flex: 1; -webkit-appearance: none; height: 6px; border-radius: 3px;
+    background: #333; outline: none;
+  }
+  #timelineSlider::-webkit-slider-thumb {
+    -webkit-appearance: none; width: 16px; height: 16px;
+    border-radius: 50%; background: #00d2ff; cursor: pointer;
+  }
+
+  .right-panel {
+    background: #16213e; border-radius: 10px; padding: 16px;
+    display: flex; flex-direction: column; gap: 14px;
+  }
+  .panel-title { font-size: 13px; color: #888; font-weight: 600; text-transform: uppercase; letter-spacing: 0.5px; }
+
+  .tool-toggle { display: flex; gap: 0; }
+  .tool-btn {
+    flex: 1; padding: 8px 0; text-align: center; cursor: pointer;
+    font-size: 13px; font-weight: 600; color: #888; background: #0f3460;
+    border: 1px solid #1a4a80; transition: all 0.15s;
+  }
+  .tool-btn:first-child { border-radius: 6px 0 0 6px; }
+  .tool-btn:last-child { border-radius: 0 6px 6px 0; }
+  .tool-btn.active { color: #fff; background: #00d2ff; border-color: #00d2ff; color: #000; }
+  .tool-btn:hover:not(.active) { color: #ccc; background: #1a3a6a; }
+
+  .slider-group { display: flex; flex-direction: column; gap: 4px; }
+  .slider-group label { font-size: 11px; color: #888; }
+  .slider-row { display: flex; align-items: center; gap: 8px; }
+  #brushSizeSlider { flex: 1; -webkit-appearance: none; height: 4px; border-radius: 2px; background: #333; outline: none; }
+  #brushSizeSlider::-webkit-slider-thumb { -webkit-appearance: none; width: 14px; height: 14px; border-radius: 50%; background: #00d2ff; cursor: pointer; }
+  #brushSizeVal { font-size: 12px; color: #00d2ff; min-width: 32px; text-align: right; }
+
+  .btn {
+    padding: 9px 0; border: none; border-radius: 6px;
+    font-size: 13px; font-weight: 600; cursor: pointer; transition: all 0.15s;
+    text-align: center; width: 100%;
+  }
+  .btn-primary { background: #00d2ff; color: #000; }
+  .btn-primary:hover { background: #00e6ff; }
+  .btn-primary:disabled { background: #444; color: #888; cursor: not-allowed; }
+  .btn-secondary { background: transparent; border: 1px solid #555; color: #ccc; }
+  .btn-secondary:hover { border-color: #00d2ff; color: #00d2ff; }
+
+  .status-bar { display: none; background: #16213e; border-radius: 10px; padding: 16px 20px; align-items: center; gap: 12px; margin-top: 16px; max-width: 1100px; width: 100%; }
+  .status-bar.visible { display: flex; }
+  .spinner {
+    width: 20px; height: 20px; border: 2px solid #333;
+    border-top-color: #00d2ff; border-radius: 50%; animation: spin 0.6s linear infinite;
+  }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  .status-text { font-size: 14px; color: #ccc; }
+  .progress-bar-wrap { width: 200px; height: 8px; background: #333; border-radius: 4px; overflow: hidden; }
+  .progress-bar-fill { height: 100%; background: linear-gradient(90deg, #00d2ff, #00ff88); border-radius: 4px; transition: width 0.3s; width: 0%; }
+  .progress-pct { font-size: 12px; color: #888; min-width: 36px; text-align: right; }
+
+  .result-section { display: none; background: #16213e; border-radius: 10px; padding: 16px 20px; align-items: center; gap: 12px; margin-top: 16px; max-width: 1100px; width: 100%; }
+  .result-section.visible { display: flex; flex-wrap: wrap; }
+  .result-ok { color: #00ff88; font-weight: 600; }
+  .result-err { color: #ff4757; font-weight: 600; }
+
+  .server-config { margin-top: 8px; font-size: 11px; color: #555; text-align: center; }
+  .server-config input { background: #1a1a2e; border: 1px solid #333; color: #aaa; padding: 4px 8px; border-radius: 4px; width: 240px; text-align: center; font-size: 11px; }
+
+  input[type="file"] { display: none; }
+  video { display: none; }
+</style>
+</head>
+<body>
+
+<!-- ── 密码门 ── -->
+<div class="gate" id="gate">
+  <h2>视频去水印工具</h2>
+  <p>请输入访问密码</p>
+  <input type="password" id="pwdInput" placeholder="输入密码" autofocus>
+  <div class="err" id="pwdErr">密码错误</div>
+  <button id="pwdBtn">进入</button>
+</div>
+
+<div class="header">
+  <h1>视频去水印工具</h1>
+  <p>涂抹标记水印区域 · AI 智能修复</p>
+</div>
+
+<div class="drop-zone" id="dropZone">
+  <div class="icon">🎬</div>
+  <div class="text">拖拽视频文件到此处，或点击选择</div>
+  <div class="hint">支持 MP4 / MOV / AVI / MKV / WebM 等格式</div>
+  <input type="file" id="fileInput" accept="video/*">
+</div>
+
+<div class="main-area" id="mainArea">
+  <div class="left-panel">
+    <div class="canvas-section">
+      <div class="canvas-stack" id="canvasStack">
+        <canvas id="videoCanvas"></canvas>
+        <canvas id="overlayCanvas"></canvas>
+      </div>
+      <div class="file-info" id="fileInfo"></div>
+    </div>
+    <div class="timeline-row">
+      <span class="time-label" id="timeLabel">0:00</span>
+      <input type="range" id="timelineSlider" min="0" max="100" value="0" step="0.1">
+      <span class="time-label" id="durationLabel">0:00</span>
+    </div>
+  </div>
+
+  <div class="right-panel">
+    <div class="panel-title">工具</div>
+    <div class="tool-toggle" id="toolToggle">
+      <button class="tool-btn active" id="toolBrush">画笔</button>
+      <button class="tool-btn" id="toolEraser">橡皮擦</button>
+    </div>
+    <div class="slider-group">
+      <label>画笔大小</label>
+      <div class="slider-row">
+        <input type="range" id="brushSizeSlider" min="5" max="80" value="20" step="1">
+        <span id="brushSizeVal">20px</span>
+      </div>
+    </div>
+    <button class="btn btn-secondary" id="btnResetMask">重置涂抹</button>
+    <button class="btn btn-secondary" id="btnReupload">重新上传</button>
+    <button class="btn btn-primary" id="btnAIProcess" disabled>AI 智能修复</button>
+  </div>
+</div>
+
+<div class="status-bar" id="statusBar">
+  <div class="spinner"></div>
+  <span class="status-text" id="statusText">正在 AI 修复...</span>
+  <div class="progress-bar-wrap"><div class="progress-bar-fill" id="progressFill"></div></div>
+  <span class="progress-pct" id="progressPct">0%</span>
+</div>
+
+<div class="result-section" id="resultSection"></div>
+
+<div class="server-config">
+  后端地址: <input type="text" id="apiBase" value="http://localhost:8088" placeholder="http://your-server:8088">
+</div>
+
+<script>
+// ── 密码验证 ──
+(function(){
+  const PASS = "8899";
+  const gate = document.getElementById("gate");
+  const pwdInput = document.getElementById("pwdInput");
+  const pwdErr = document.getElementById("pwdErr");
+  const pwdBtn = document.getElementById("pwdBtn");
+
+  if (sessionStorage.getItem("_unlocked") === "1") {
+    gate.style.display = "none";
+  }
+
+  function tryUnlock() {
+    if (pwdInput.value === PASS) {
+      sessionStorage.setItem("_unlocked", "1");
+      gate.style.display = "none";
+      pwdErr.style.display = "none";
+    } else {
+      pwdErr.style.display = "block";
+      pwdInput.value = "";
+      pwdInput.focus();
+    }
+  }
+
+  pwdBtn.addEventListener("click", tryUnlock);
+  pwdInput.addEventListener("keydown", e => { if (e.key === "Enter") tryUnlock(); });
+})();
+
+// ── 主应用 ──
+(function() {
+  const $ = id => document.getElementById(id);
+
+  const dropZone = $("dropZone"), fileInput = $("fileInput"), mainArea = $("mainArea");
+  const videoCanvas = $("videoCanvas"), overlayCanvas = $("overlayCanvas");
+  const toolBrush = $("toolBrush"), toolEraser = $("toolEraser");
+  const brushSizeSlider = $("brushSizeSlider"), brushSizeVal = $("brushSizeVal");
+  const btnResetMask = $("btnResetMask"), btnReupload = $("btnReupload"), btnAIProcess = $("btnAIProcess");
+  const timelineSlider = $("timelineSlider"), timeLabel = $("timeLabel"), durationLabel = $("durationLabel");
+  const fileInfo = $("fileInfo"), statusBar = $("statusBar"), statusText = $("statusText");
+  const progressFill = $("progressFill"), progressPct = $("progressPct");
+  const resultSection = $("resultSection");
+  const apiBase = $("apiBase");
+
+  function API(path) { return apiBase.value.replace(/\/+$/, "") + path; }
+
+  let videoFile = null, videoEl = null;
+  let videoWidth = 0, videoHeight = 0, videoDuration = 0, canvasScale = 1;
+  let currentTool = "brush", brushSize = 20, isPainting = false;
+  let maskCanvas = null, maskCtx = null;
+
+  function initMask(w, h) {
+    maskCanvas = document.createElement("canvas");
+    maskCanvas.width = w; maskCanvas.height = h;
+    maskCtx = maskCanvas.getContext("2d");
+    maskCtx.fillStyle = "#000";
+    maskCtx.fillRect(0, 0, w, h);
+  }
+
+  function clearOverlay() {
+    overlayCanvas.getContext("2d").clearRect(0, 0, overlayCanvas.width, overlayCanvas.height);
+  }
+
+  function resetMask() {
+    if (!maskCtx) return;
+    maskCtx.fillStyle = "#000";
+    maskCtx.fillRect(0, 0, maskCanvas.width, maskCanvas.height);
+    clearOverlay();
+    btnAIProcess.disabled = true;
+  }
+
+  function drawAtScreen(sx, sy) {
+    const ctx = overlayCanvas.getContext("2d");
+    if (currentTool === "brush") {
+      ctx.fillStyle = "rgba(0,100,255,0.4)";
+      ctx.beginPath(); ctx.arc(sx, sy, brushSize/2, 0, Math.PI*2); ctx.fill();
+      const nx = sx/canvasScale, ny = sy/canvasScale;
+      maskCtx.fillStyle = "#fff";
+      maskCtx.beginPath(); maskCtx.arc(nx, ny, brushSize/2/canvasScale, 0, Math.PI*2); maskCtx.fill();
+    } else {
+      ctx.save(); ctx.globalCompositeOperation = "destination-out";
+      ctx.beginPath(); ctx.arc(sx, sy, brushSize/2, 0, Math.PI*2); ctx.fill(); ctx.restore();
+      const nx = sx/canvasScale, ny = sy/canvasScale;
+      maskCtx.fillStyle = "#000";
+      maskCtx.beginPath(); maskCtx.arc(nx, ny, brushSize/2/canvasScale, 0, Math.PI*2); maskCtx.fill();
+    }
+    btnAIProcess.disabled = false;
+  }
+
+  function getPos(e) { const r = overlayCanvas.getBoundingClientRect(); return {x: e.clientX-r.left, y: e.clientY-r.top}; }
+  function onDown(e) { e.preventDefault(); isPainting = true; const p = getPos(e); drawAtScreen(p.x, p.y); }
+  function onMove(e) { e.preventDefault(); if (!isPainting) return; const p = getPos(e); drawAtScreen(p.x, p.y); }
+  function onUp(e) { e.preventDefault(); isPainting = false; }
+
+  dropZone.addEventListener("click", () => fileInput.click());
+  fileInput.addEventListener("change", e => { if (e.target.files[0]) loadVideo(e.target.files[0]); });
+  dropZone.addEventListener("dragover", e => { e.preventDefault(); dropZone.classList.add("drag-over"); });
+  dropZone.addEventListener("dragleave", () => dropZone.classList.remove("drag-over"));
+  dropZone.addEventListener("drop", e => {
+    e.preventDefault(); dropZone.classList.remove("drag-over");
+    const f = e.dataTransfer.files[0];
+    if (f && f.type.startsWith("video/")) loadVideo(f); else alert("请拖入视频文件");
+  });
+
+  let readyFired = false;
+  function loadVideo(file) {
+    videoFile = file; readyFired = false;
+    const url = URL.createObjectURL(file);
+    if (videoEl) { videoEl.pause(); URL.revokeObjectURL(videoEl.src); videoEl.remove(); }
+    const v = document.createElement("video");
+    v.preload = "metadata"; v.muted = true; v.src = url;
+    v.addEventListener("loadedmetadata", () => {
+      videoEl = v;
+      videoWidth = v.videoWidth; videoHeight = v.videoHeight; videoDuration = v.duration;
+      const maxW = Math.min(800, window.innerWidth - 340);
+      canvasScale = Math.min(1, maxW / videoWidth);
+      const cw = Math.round(videoWidth * canvasScale), ch = Math.round(videoHeight * canvasScale);
+      videoCanvas.width = cw; videoCanvas.height = ch;
+      overlayCanvas.width = cw; overlayCanvas.height = ch;
+      overlayCanvas.style.width = cw + "px"; overlayCanvas.style.height = ch + "px";
+      initMask(videoWidth, videoHeight);
+      clearOverlay();
+      v.currentTime = 0.5;
+    });
+    v.addEventListener("seeked", () => {
+      videoCanvas.getContext("2d").drawImage(v, 0, 0, videoCanvas.width, videoCanvas.height);
+      if (!readyFired) { readyFired = true; onReady(); }
+    });
+  }
+
+  function fmtTime(s) { const m = Math.floor(s/60), sec = Math.floor(s%60); return `${m}:${sec.toString().padStart(2,"0")}`; }
+
+  function onReady() {
+    const mb = (videoFile.size/1024/1024).toFixed(1);
+    dropZone.style.display = "none"; mainArea.classList.add("visible");
+    fileInfo.textContent = `${videoFile.name} | ${videoWidth}×${videoHeight} | ${mb} MB | ${fmtTime(videoDuration)}`;
+    timelineSlider.max = videoDuration; timelineSlider.value = 0;
+    timelineSlider.step = Math.max(0.1, videoDuration/1000);
+    timeLabel.textContent = "0:00"; durationLabel.textContent = fmtTime(videoDuration);
+    overlayCanvas.addEventListener("pointerdown", onDown);
+    overlayCanvas.addEventListener("pointermove", onMove);
+    overlayCanvas.addEventListener("pointerup", onUp);
+    overlayCanvas.addEventListener("pointerleave", onUp);
+  }
+
+  timelineSlider.addEventListener("input", () => {
+    const t = parseFloat(timelineSlider.value);
+    timeLabel.textContent = fmtTime(t);
+    if (videoEl) videoEl.currentTime = t;
+  });
+
+  toolBrush.addEventListener("click", () => {
+    currentTool = "brush"; toolBrush.classList.add("active"); toolEraser.classList.remove("active");
+  });
+  toolEraser.addEventListener("click", () => {
+    currentTool = "eraser"; toolEraser.classList.add("active"); toolBrush.classList.remove("active");
+  });
+
+  brushSizeSlider.addEventListener("input", () => {
+    brushSize = parseInt(brushSizeSlider.value); brushSizeVal.textContent = brushSize + "px";
+  });
+
+  btnResetMask.addEventListener("click", resetMask);
+
+  btnReupload.addEventListener("click", () => {
+    if (videoEl) { videoEl.pause(); URL.revokeObjectURL(videoEl.src); videoEl.remove(); videoEl = null; }
+    videoFile = null; videoWidth = 0; videoHeight = 0; videoDuration = 0;
+    mainArea.classList.remove("visible"); dropZone.style.display = "";
+    statusBar.classList.remove("visible"); resultSection.classList.remove("visible");
+    fileInput.value = "";
+    overlayCanvas.removeEventListener("pointerdown", onDown);
+    overlayCanvas.removeEventListener("pointermove", onMove);
+    overlayCanvas.removeEventListener("pointerup", onUp);
+    overlayCanvas.removeEventListener("pointerleave", onUp);
+    maskCanvas = null; maskCtx = null;
+  });
+
+  btnAIProcess.addEventListener("click", async () => {
+    if (!videoFile || !maskCanvas) return;
+    const imgData = maskCtx.getImageData(0, 0, maskCanvas.width, maskCanvas.height);
+    let hasMask = false;
+    for (let i = 0; i < imgData.data.length; i += 4) { if (imgData.data[i] > 0) { hasMask = true; break; } }
+    if (!hasMask) { alert("请先在视频上涂抹标记水印区域"); return; }
+
+    const maskPNG = maskCanvas.toDataURL("image/png");
+    btnAIProcess.disabled = true;
+    statusBar.classList.add("visible"); resultSection.classList.remove("visible");
+    statusText.textContent = "正在 AI 修复...";
+    progressFill.style.width = "0%"; progressPct.textContent = "0%";
+
+    const fd = new FormData();
+    fd.append("video", videoFile);
+    fd.append("mask", maskPNG);
+
+    try {
+      const resp = await fetch(API("/api/remove_brush"), { method: "POST", body: fd });
+      const init = await resp.json();
+      if (!init.job) {
+        statusBar.classList.remove("visible"); resultSection.classList.add("visible");
+        resultSection.innerHTML = `<span class="result-err">启动失败</span>`;
+        btnAIProcess.disabled = false;
+        return;
+      }
+      const jobId = init.job;
+      let timer = setInterval(async () => {
+        try {
+          const pr = await fetch(API(`/api/progress?job=${jobId}`));
+          const p = await pr.json();
+          if (p.total > 0) {
+            const pct = Math.round(p.done / p.total * 100);
+            progressFill.style.width = pct + "%"; progressPct.textContent = pct + "%";
+            statusText.textContent = `正在 AI 修复... ${p.done}/${p.total} 帧`;
+          }
+          if (p.status === "audio") {
+            statusText.textContent = "正在合成音频...";
+          } else if (p.status === "done") {
+            clearInterval(timer);
+            progressFill.style.width = "100%"; progressPct.textContent = "100%";
+            statusBar.classList.remove("visible"); resultSection.classList.add("visible");
+            resultSection.innerHTML = `<span class="result-ok">AI 修复完成！</span>
+              <span style="color:#aaa;font-size:13px;">引擎: ${p.engine} | 文件大小: ${(p.size/1024/1024).toFixed(1)} MB</span>
+              <a href="${API(p.output)}" class="btn btn-primary" style="width:auto;padding:8px 20px;" download>下载处理后的视频</a>`;
+            btnAIProcess.disabled = false;
+          } else if (p.status === "error") {
+            clearInterval(timer);
+            statusBar.classList.remove("visible"); resultSection.classList.add("visible");
+            resultSection.innerHTML = `<span class="result-err">处理失败: ${p.error || "未知错误"}</span>`;
+            btnAIProcess.disabled = false;
+          }
+        } catch(e) {}
+      }, 500);
+    } catch (err) {
+      statusBar.classList.remove("visible"); resultSection.classList.add("visible");
+      resultSection.innerHTML = `<span class="result-err">请求失败: ${err.message}<br><small>请确认后端服务地址正确且已启动</small></span>`;
+      btnAIProcess.disabled = false;
+    }
+  });
+})();
+</script>
+</body>
+</html>
