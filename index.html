@@ -91,6 +91,7 @@
   }
   .tool-btn:first-child { border-radius: 6px 0 0 6px; }
   .tool-btn:last-child { border-radius: 0 6px 6px 0; }
+  .tool-btn:not(:first-child):not(:last-child) { border-radius: 0; }
   .tool-btn.active { color: #fff; background: #00d2ff; border-color: #00d2ff; color: #000; }
   .tool-btn:hover:not(.active) { color: #ccc; background: #1a3a6a; }
 
@@ -178,6 +179,7 @@
     <div class="panel-title">工具</div>
     <div class="tool-toggle" id="toolToggle">
       <button class="tool-btn active" id="toolBrush">画笔</button>
+      <button class="tool-btn" id="toolRect">框选</button>
       <button class="tool-btn" id="toolEraser">橡皮擦</button>
     </div>
     <div class="slider-group">
@@ -246,7 +248,7 @@
   const fileInfo = $("fileInfo"), statusBar = $("statusBar"), statusText = $("statusText");
   const progressFill = $("progressFill"), progressPct = $("progressPct");
   const resultSection = $("resultSection");
-  const API_BASE = "http://localhost:8088";
+  const API_BASE = "https://sitting-exorcist-headache.ngrok-free.dev";
   function API(path) { return API_BASE + path; }
 
   let videoFile = null, videoEl = null;
